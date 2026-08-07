@@ -1,88 +1,32 @@
-# Weather Data Pipeline (Docker + PostgreSQL)
+# Weather Data Pipeline with Docker
 
-A small pipeline that fetches current weather data from the free
-[Open-Meteo API](https://open-meteo.com/) (no API key required), loads it
-into a pandas DataFrame, appends it to a local CSV file, and writes it into
-a PostgreSQL database using `DataFrame.to_sql()` — all orchestrated with
-Docker Compose.
+## Overview
+This project is a simple data pipeline that fetches weather data from an external API, saves it to a file, and stores it in a PostgreSQL database. The entire setup runs using Docker with multiple containers.
 
-## Architecture
+The goal of this project is to demonstrate basic concepts of data engineering such as data extraction, storage, containerization, and working with databases.
 
-```
-┌─────────────────┐        ┌──────────────────────┐
-│   app container │ -----> │   db container         │
-│  (Python script)│  SQL   │  (postgres:16-alpine)  │
-│                  │        │                        │
-│  1. fetch weather│        │  weather_readings table│
-│  2. save to JSON │        │  stored on a named      │
-│  3. insert to DB │        │  volume (pgdata)        │
-└─────────────────┘        └──────────────────────┘
-        │
-        v
-  ./data/weather_log.json   (bind-mounted to host)
-```
+## How It Works
+The pipeline follows three main steps:
 
-- **`app` service** — builds from the local `Dockerfile`, runs `app.py`.
-  Runs once (extract → save → insert) and exits; it's not a long-running
-  service, so it has no `restart` policy.
-- **`db` service** — official `postgres:16-alpine` image.
-- **`pgdata` named volume** — Postgres's data directory lives here, so
-  data survives `docker compose stop` / `restart` / `down` (without `-v`).
-- **`./data` bind mount** — the CSV output file also lands on your host
-  machine so you can inspect it directly.
+1. **Extract**  
+   Weather data is fetched from the Open-Meteo API using a Python script.
 
-## Requirements
+2. **Save**  
+   The fetched data is stored locally in a CSV file using Pandas.
 
-- Docker and Docker Compose installed ([Docker Desktop](https://www.docker.com/products/docker-desktop/) includes both).
+3. **Load**  
+   The data is inserted into a PostgreSQL database table.
 
-## Running it
+The Python application runs once, processes the data, and exits.
 
-One command, from the project root:
+## Technologies Used
+- Python  
+- Pandas  
+- Docker & Docker Compose  
+- PostgreSQL  
+- SQLAlchemy  
 
-```bash
-docker compose up
-```
-
-This will:
-1. Build the `app` image from the `Dockerfile`.
-2. Start Postgres and wait until it reports healthy.
-3. Start the app, which fetches the current weather, writes it to
-   `./data/weather_log.json`, and inserts a row into the
-   `weather_readings` table in Postgres.
-
-To run it in the background: `docker compose up -d`
-To stop everything: `docker compose down`
-To stop **and delete the stored data**: `docker compose down -v`
-
-## Verifying it worked
-
-**Check the CSV file:**
-```bash
-cat data/weather_log.csv
-```
-
-**Check the database:**
-```bash
-docker compose exec db psql -U weather_user -d weather_db -c "SELECT * FROM weather_readings;"
-```
-
-**Verify persistence** (the actual requirement being tested):
-```bash
-docker compose down        # stop and remove containers (but not the volume)
-docker compose up          # start again
-docker compose exec db psql -U weather_user -d weather_db -c "SELECT * FROM weather_readings;"
-# -> the old row(s) are still there, plus a new one from this run
-```
-
-## Configuration
-
-All configuration is via environment variables, with defaults already set
-in `docker-compose.yml`. Optionally copy `.env.example` to `.env` and edit
-it (e.g. to change the location's latitude/longitude).
-
-## Project structure
-
-```
+## Project Structure
 .
 ├── app.py               # extract -> save -> load pipeline (pandas + SQLAlchemy)
 ├── Dockerfile            # builds the app image
@@ -90,26 +34,35 @@ it (e.g. to change the location's latitude/longitude).
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
-└── data/                 # weather_log.csv lands here (gitignored)
-```
+└── data/              
 
 ---
 
-## Git / GitHub workflow used for this project
+## Running the Project
 
-To simulate a real feature-development lifecycle instead of a single
-commit dump, this project was built using short-lived feature branches
-and Pull Requests merged into `main`. Suggested branch sequence:
+To start the project, run:
 
-| Branch | Purpose |
-|---|---|
-| `feature/python-extract-script` | Add `app.py` with the extract + save logic |
-| `feature/docker-setup` | Add `Dockerfile` and `requirements.txt` |
-| `feature/postgres-integration` | Add DB insert logic + `docker-compose.yml` with the persistent volume |
-| `feature/docs` | Add this `README.md` |
+## we use the codes;
+docker compose up --build
 
-Each branch is opened as its own Pull Request into `main`, reviewed
-(even if self-reviewed for a solo project), and merged with a clear
-commit history — rather than one giant commit.
+This will:
 
-See **"Step-by-step: doing this on GitHub"** below for the exact commands.
+Start the PostgreSQL container
+Build and run the Python application
+Execute the data pipeline
+Data Persistence
+
+The PostgreSQL database surely uses a Docker volume to ensure that data is not lost when the container is stopped or restarted.
+
+## I used the following features:
+Multi-container setup (Python app + PostgreSQL)
+Data extraction from an API
+Data processing using Pandas
+Data storage in both CSV and database
+Retry logic to handle database startup delays
+
+## Troubleshooting
+
+- **`PermissionError` writing to the CSV file (Windows):** usually means the file is open in another program (e.g. Excel). Close it and re-run `docker compose up`.
+- **Port 5432 already in use:** something else on your machine is using that port. Change the `db` service's port mapping in `docker-compose.yml` from `"5432:5432"` to `"5433:5432"`.
+- **App container exits with a connection error immediately:** the retry logic usually handles Postgres starting slowly, but if it still fails, just run `docker compose up` again.
