@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-weather_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-weather_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-weather_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-weather_user} -d ${POSTGRES_DB:-weather_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Runs the pipeline once (extract -> save -> insert) and exits.
+  # No restart policy on purpose - this isn't a long-running service.
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-weather_db}
+      DB_USER: ${POSTGRES_USER:-weather_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-weather_pass}
+      LATITUDE: ${LATITUDE:-51.5074}
+      LONGITUDE: ${LONGITUDE:--0.1278}
+      DATA_FILE: /app/data/weather_log.csv
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  pgdata:
