@@ -15,9 +15,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 15s
 
-  # Runs the pipeline once (extract -> save -> insert) and exits.
-  # No restart policy on purpose - this isn't a long-running service.
   app:
     build: .
     depends_on:
